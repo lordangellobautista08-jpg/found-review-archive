@@ -1108,6 +1108,13 @@ html[data-theme="dark"] #sp{--sp-1:#400f6e;--sp-2:#1a002e}
 @keyframes spK{0%,29%{opacity:0;transform:rotate(var(--a)) translateX(2px) scale(1)}31%{opacity:1}50%,100%{opacity:0;transform:rotate(var(--a)) translateX(var(--d)) scale(.15)}}
 @keyframes spB{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
 @media (prefers-reduced-motion:reduce){#sp .sp-f,#sp .sp-sl{animation:none;opacity:1;transform:none;filter:none}#sp .sp-f{background-position:50% 0}#sp .sp-r,#sp .sp-k{display:none}#sp .sp-glow{animation-duration:4.8s}#sp .sp-bar i{animation-duration:2.4s}}
+
+/* ===== bonus streak ===== */
+.bzc2{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-width:230px}.bzc2 select{max-width:150px;padding:5px 8px}
+.fm-card.bzp{max-width:420px;width:100%}
+.bzhero{display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 12px;font-size:1.6rem;color:var(--ink)}
+.bzhero .ic{width:34px;height:34px;margin:0;color:#f59e0b}
+.bzhero.ok .ic{color:#1fa65a;animation:nfOk .5s cubic-bezier(.3,1.7,.5,1) both}
 </style>
 </head>
 <body class="hm">
@@ -1632,7 +1639,7 @@ D.U=[];D.SS=[];if(role=='admin'){const u=await sb.from('profiles').select('*');D
 {const rs=await sb.from('restrictions').select('*');D.RS=rs.error?[]:(rs.data||[]);if(rs.error)console.warn('Restrictions table not ready:',rs.error.message);RSE=null}
 {const q=await Promise.all([sb.from('review_centers').select('*').order('name'),sb.from('access_rc').select('*'),sb.from('access_revokes').select('*')]);RCOK=!q[0].error&&!q[1].error&&!q[2].error;D.RC=RCOK?q[0].data||[]:[];D.AR=RCOK?q[1].data||[]:[];D.AV=RCOK?q[2].data||[]:[];if(!RCOK)console.warn('Review centers not set up yet:',(q.find(x=>x.error)||{error:{}}).error.message)}
 {const m=await sb.from('user_review_centers').select('user_id,rc_id,pos').order('pos');RCM=!m.error;const mp={};((m.data)||[]).forEach(x=>{(mp[x.user_id]=mp[x.user_id]||[]).push(x.rc_id)});D.U.forEach(u=>{u.rcs=RCM&&mp[u.id]?mp[u.id]:(u.review_center_id?[u.review_center_id]:[])});if(PR)PR.rcs=RCM&&mp[ME.id]?mp[ME.id]:(PR.review_center_id?[PR.review_center_id]:[])}
-await annLoad();
+await annLoad();await bzLoad();
 await qkPull();await stPull();fcLoad();chInit()}catch(err){console.error(err);toast('Database connection error. Check the console (F12).')}}
 
 /* delete helper (confirmation is shown by the caller's popup) */
@@ -1657,7 +1664,7 @@ ${sharedCard()}
 const QK_RE=/problem[\s_-]*sets?|evaluations?/i,qkTag=x=>QK_RE.test((x.src||'')+' '+(x.t||'')),
 ymd=(o=0)=>{const d=new Date();d.setDate(d.getDate()+o);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},
 dayDiff=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5),
-qkEmpty=()=>({rd:[],ts:0,today:null,streak:0,last:'',seen:{},sub:null,lost:0,rev:{tries:0,lastTry:'',used:[]}});
+qkEmpty=()=>({rd:[],ts:0,today:null,streak:0,bt:0,last:'',seen:{},sub:null,lost:0,rev:{tries:0,lastTry:'',used:[]}});
 let QKS=null,QKI=null;
 function qkLoad(){try{return Object.assign(qkEmpty(),JSON.parse(localStorage.getItem('qk_'+ME.id)||'{}'))}catch(e){return qkEmpty()}}
 let QKOK=false;/* true once the quickiz_state table answered, so progress also syncs through Supabase */
@@ -1667,6 +1674,8 @@ if(QKOK)sb.from('quickiz_state').upsert({user_id:ME.id,data:s,updated_at:new Dat
 async function qkPull(){try{const r=await sb.from('quickiz_state').select('data').eq('user_id',ME.id).maybeSingle();
 if(r.error){QKOK=false;console.warn('QuickiZ sync is off:',r.error.message);return}
 QKOK=true;const rm=r.data&&r.data.data,lc=qkLoad();
+/* a bonus claimed on one device is never lost when the other device's copy is the newer one */
+if(rm&&lc.ts){const rw=(rm.ts||0)>=(lc.ts||0),w=rw?rm:lc,o=rw?lc:rm;if((o.bt||0)>(w.bt||0)){w.streak=(w.streak||0)+((o.bt||0)-(w.bt||0));w.bt=o.bt;if(w===rm){try{localStorage.setItem('qk_'+ME.id,JSON.stringify(rm))}catch(e){}}qkSave(w);return}}
 if(rm&&(rm.ts||0)>(lc.ts||0)){try{localStorage.setItem('qk_'+ME.id,JSON.stringify(rm))}catch(e){}}
 else if(lc.ts&&(!rm||(rm.ts||0)<lc.ts))qkSave(lc)}catch(e){console.warn(e)}}
 function qkReset(s){s.lost=s.streak;s.streak=0;s.last='';s.rd=[];s.seen={};s.rev={tries:0,lastTry:'',used:[]}}
@@ -1712,19 +1721,19 @@ function qkNext(){const S=QKS;if(!S)return;if(S.mode=='review'){if(S.i<S.qs.leng
 function qkTick(){const S=QKS,e=$('#qkt');if(!S||S.done||S.mode=='review')return;const r=Math.max(0,Math.ceil((S.end-Date.now())/1e3));if(e)e.textContent='⏱ '+mmss(r);
 if(r<=0&&!S.res){if(S.mode=='rev')qkRevFail('time');else S.res={fail:'time'};S.done=1;route()}}
 function qkHook(n){clearInterval(QKI);if(n=='quickiz'&&QKS&&!QKS.done&&QKS.mode!='review'){qkTick();QKI=setInterval(qkTick,1000)}}
-const qkDots=n=>{const p=n?((n-1)%7)+1:0;return `<div class="qkd">${[1,2,3,4,5,6,7].map(i=>`<i class="${i<=p?'on':''}"></i>`).join('')}</div><p class="mu sm">${p} / 7 days</p>`},
-qkLabel=n=>{if(!n)return '<p class="lb">No streak yet</p>';const nx=(Math.floor(n/7)+1)*7;return `<p class="lb">${n%7?'🔥':'🏆'} ${n}-day streak${n%7?'':'!'}</p><p class="mu sm">Next milestone: ${nx}-day streak</p>`};
+const qkDots=n=>{const p=n?((n-1)%7)+1:0;return `<div class="qkd">${[1,2,3,4,5,6,7].map(i=>`<i class="${i<=p?'on':''}"></i>`).join('')}</div><p class="mu sm">${fm(p)} / 7 days</p>`},
+qkLabel=n=>{if(!n)return '<p class="lb">No streak yet</p>';const nx=(Math.floor(n/7)+1)*7;return `<p class="lb">${n%7?'🔥':'🏆'} ${fm(n)}-day streak${n%7?'':'!'}</p><p class="mu sm">Next milestone: ${nx}-day streak</p>`};
 function qkCard(){const{s,st}=qkState(),has=allQ().length>0,
 rest=(s.rd||[]).includes(ymd()),rlock=!rest&&(st!='ok'||!s.streak||s.last===ymd()),
 msg={new:'5 flashcards, 20 minutes. Starts with Algebra.',ok:'5 flashcards, 20 minutes. Keep your streak going!',done:'✓ Done for today. Come back tomorrow.',
-rev:`You missed a day. Revive your ${s.streak}-day streak with 1 question (10 minutes). Chances used: ${s.rev.tries} / 3.`,revdone:`Revive chance used today. Try again tomorrow. Chances used: ${s.rev.tries} / 3.`}[st],
+rev:`You missed a day. Revive your ${fm(s.streak)}-day streak with 1 question (10 minutes). Chances used: ${s.rev.tries} / 3.`,revdone:`Revive chance used today. Try again tomorrow. Chances used: ${s.rev.tries} / 3.`}[st],
 btn=st=='done'&&s.today&&s.today.date==ymd()?`<button class="btn p" onclick="qkStart('review')">View today's cards</button>`:st=='rev'?`<button class="btn p" onclick="qkStart('rev')" ${has?'':'disabled'}>Revive streak</button>`:`<button class="btn p" onclick="qkStart()" ${has&&(st=='new'||st=='ok')?'':'disabled'}>Start a QuickiZ</button>`;
-return `<div class="card art stack ${st=='done'?'':'qkoff'}"><h3 class="fq">QuickiZ</h3>${qkLabel(s.streak)}${qkDots(s.streak)}${!s.streak&&s.lost?`<p class="mu sm">Your ${s.lost}-day streak ended. Start again at day 1.</p>`:''}<p class="mu">${rest&&st=='ok'?ico('moon')+'Rest day today. Your streak is safe. You can still play if you want.':st=='ok'&&s.last&&qkMiss(s,dayDiff(s.last,ymd()))>0?(m=>'Welcome back! You missed '+m+' day'+(m==1?'':'s')+'. Your '+s.streak+'-day streak is safe for '+(4-m)+' more day'+(4-m==1?'':'s')+(4-m==1?' (today is the last chance)':'')+'. Play today to keep it going.')(qkMiss(s,dayDiff(s.last,ymd()))):msg}</p>${btn}<div class="row"><button class="btn" ${rlock||st=='done'?'disabled':''} title="${rlock||st=='done'?'Not available once you have played today or after a broken streak':''}" onclick="qkRest()">${ico('moon')}${rest?'Cancel rest day':'Rest day'}</button>${rest&&st!='done'?'<span class="mu sm">Streak is safe today</span>':''}</div></div>`}
+return `<div class="card art stack ${st=='done'?'':'qkoff'}"><h3 class="fq">QuickiZ</h3>${qkLabel(s.streak)}${qkDots(s.streak)}${!s.streak&&s.lost?`<p class="mu sm">Your ${fm(s.lost)}-day streak ended. Start again at day 1.</p>`:''}<p class="mu">${rest&&st=='ok'?ico('moon')+'Rest day today. Your streak is safe. You can still play if you want.':st=='ok'&&s.last&&qkMiss(s,dayDiff(s.last,ymd()))>0?(m=>'Welcome back! You missed '+m+' day'+(m==1?'':'s')+'. Your '+fm(s.streak)+'-day streak is safe for '+(4-m)+' more day'+(4-m==1?'':'s')+(4-m==1?' (today is the last chance)':'')+'. Play today to keep it going.')(qkMiss(s,dayDiff(s.last,ymd()))):msg}</p>${btn}<div class="row"><button class="btn" ${rlock||st=='done'?'disabled':''} title="${rlock||st=='done'?'Not available once you have played today or after a broken streak':''}" onclick="qkRest()">${ico('moon')}${rest?'Cancel rest day':'Rest day'}</button>${rest&&st!='done'?'<span class="mu sm">Streak is safe today</span>':''}</div></div>`}
 function qkResult(){const S=QKS,r=S.res,back=`<div class="row"><button class="btn p" onclick="go('dash')">Back to dashboard</button></div>`;
 if(r.fail=='time'&&S.mode!='rev')return `<div class="card art stack"><h3>⏰ Time's up</h3><p class="mu">This QuickiZ didn't count. You can start a new one from the dashboard.</p>${back}</div>`;
-if(S.mode=='rev'){if(r.ok)return `<div class="card art stack"><h3>🔥 Streak revived!</h3><p>Your ${r.streak}-day streak is back. Do today's QuickiZ to add a day.</p>${back}</div>`;
-return `<div class="card art stack"><h3>${r.fail=='time'?"⏰ Time's up":'Not quite'}</h3>${r.out?`<p>All 3 revive chances are used. Your ${r.lost}-day streak ended. Start again at day 1.</p>`:`<p>Try again tomorrow. Chances used: ${r.tries} / 3.</p>`}${back}</div>`}
-return `<div class="card art stack"><h3>🎉 QuickiZ complete!</h3><p>Score: <b>${r.sc} / ${S.qs.length}</b></p><p class="lb">${r.rd?'Streak kept':'+1 day'} · Streak: ${r.streak} ${r.streak==1?'day':'days'}</p>${qkDots(r.streak)}${r.streak%7?`<p class="mu sm">Next milestone: ${(Math.floor(r.streak/7)+1)*7}-day streak</p>`:`<p class="lb">🏆 ${r.streak}-day streak!</p>`}${back}</div>`}
+if(S.mode=='rev'){if(r.ok)return `<div class="card art stack"><h3>🔥 Streak revived!</h3><p>Your ${fm(r.streak)}-day streak is back. Do today's QuickiZ to add a day.</p>${back}</div>`;
+return `<div class="card art stack"><h3>${r.fail=='time'?"⏰ Time's up":'Not quite'}</h3>${r.out?`<p>All 3 revive chances are used. Your ${fm(r.lost)}-day streak ended. Start again at day 1.</p>`:`<p>Try again tomorrow. Chances used: ${r.tries} / 3.</p>`}${back}</div>`}
+return `<div class="card art stack"><h3>🎉 QuickiZ complete!</h3><p>Score: <b>${r.sc} / ${S.qs.length}</b></p><p class="lb">${r.rd?'Streak kept':'+1 day'} · Streak: ${r.streak} ${r.streak==1?'day':'days'}</p>${qkDots(r.streak)}${r.streak%7?`<p class="mu sm">Next milestone: ${(Math.floor(r.streak/7)+1)*7}-day streak</p>`:`<p class="lb">🏆 ${fm(r.streak)}-day streak!</p>`}${back}</div>`}
 V.quickiz=()=>{const S=QKS,h=hd('<span class="fq">QuickiZ</span>',S&&S.mode=='review'?'Your cards from today. Tap a card to flip it.':S&&S.mode=='rev'?'Revive your streak: answer 1 question in 10 minutes.':'5 flashcards, 20 minutes.');
 if(!S)return h+`<div class="w sec"><div class="card stack"><p class="mu">No active QuickiZ.</p><div class="row"><button class="btn p" onclick="go('dash')">Back to dashboard</button></div></div></div>`;
 if(S.done)return h+`<div class="w sec">${qkResult()}</div>`;
@@ -1966,10 +1975,53 @@ ${s.on?`<div class="field"><label class="lb sm">${f.who}</label>${dd('rsm_'+f.k,
 const AD={fg:()=>fgAdmin(),
 o:()=>`<div class="g">${[['Users',D.U.length],['Official questions',OQ.length],['Folders',D.FO.length],['Folder items',D.M.length],['Official flashcards',D.F.filter(x=>!x.own).length]].map(([n,x])=>`<div class="card art stat"><b>${x}</b><span class="mu sm">${n}</span></div>`).join('')}</div><div class="card stack" style="margin-top:16px"><h3>QuickiZ</h3><p class="mu sm">Lets everyone who already finished today's QuickiZ play it again. Streaks are kept and no extra day is added.</p><button class="btn" onclick="showConfirm('Reset today\\'s QuickiZ','Everyone who finished today can play again. Streaks stay.',qkAdminReset)">Reset today's QuickiZ for everyone</button></div>`,
 u:()=>{const l=sortBy(D.U.filter(u=>(!AUS.q||((u.display_name||'')+' '+(u.email||'')+' '+rcsOf(u).map(rcName).join(' ')).toLowerCase().includes(AUS.q.toLowerCase()))&&(!AUS.rc||(AUS.rc=='_none'?!rcsOf(u).length:rcsOf(u).includes(AUS.rc)))),AUS.so,u=>u.display_name||'',u=>T0(u.created_at));
-return `<div class="row" style="margin:0 0 12px"><input id="aus" placeholder="Search users…" value="${E(AUS.q)}" oninput="AUS.q=this.value;route();const i=$('#aus');i.focus();i.setSelectionRange(99,99)">${dd('auo',SORTS,AUS.so,"AUS.so=v;route()")}${RCOK?dd('aur',[['','All review centers'],['_none','No review center'],...(D.RC||[]).map(r=>[r.id,r.name])],AUS.rc,"AUS.rc=v;route()")+'<button class="btn" onclick="rcManage()">Manage review centers</button>':''}</div>${RCOK?'':'<p class="mu sm" style="margin:0 0 8px">Review centers are not set up yet. Run review_centers.sql once in the Supabase SQL editor, then reload.</p>'}<p class="sm mu" style="margin:0 0 8px">${stUsSum()}</p><div style="overflow-x:auto"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Review Center</th><th>Status</th><th>Joined</th><th></th></tr>${l.map(u=>`<tr><td>${E(u.display_name||'')}</td><td class="sm">${E(u.email||'—')}</td><td>${u.role}</td><td>${rcSel(u)}</td><td class="sm stUc">${stUsCell(u)}</td><td class="mu sm">${new Date(u.created_at).toLocaleDateString()}</td><td>${u.id==ME.id?'<span class="mu sm">You</span>':`<button class="btn" onclick="admRole('${u.id}','${u.role=='admin'?'student':'admin'}')">${u.role=='admin'?'Remove admin':'Make admin'}</button>`}</td></tr>`).join('')}</table></div><p class="mu sm">Role changes apply the next time that person logs in.</p>`},
+return `<div class="row" style="margin:0 0 12px"><input id="aus" placeholder="Search users…" value="${E(AUS.q)}" oninput="AUS.q=this.value;route();const i=$('#aus');i.focus();i.setSelectionRange(99,99)">${dd('auo',SORTS,AUS.so,"AUS.so=v;route()")}${RCOK?dd('aur',[['','All review centers'],['_none','No review center'],...(D.RC||[]).map(r=>[r.id,r.name])],AUS.rc,"AUS.rc=v;route()")+'<button class="btn" onclick="rcManage()">Manage review centers</button>':''}</div>${RCOK?'':'<p class="mu sm" style="margin:0 0 8px">Review centers are not set up yet. Run review_centers.sql once in the Supabase SQL editor, then reload.</p>'}<p class="sm mu" style="margin:0 0 8px">${stUsSum()}</p><div style="overflow-x:auto"><table><tr><th>Name</th><th>Email</th><th>Role</th><th>Review Center</th><th>Status</th><th>Joined</th><th></th><th>Bonus streak</th><th>Bonus status</th></tr>${l.map(u=>`<tr><td>${E(u.display_name||'')}</td><td class="sm">${E(u.email||'—')}</td><td>${u.role}</td><td>${rcSel(u)}</td><td class="sm stUc">${stUsCell(u)}</td><td class="mu sm">${new Date(u.created_at).toLocaleDateString()}</td><td>${u.id==ME.id?'<span class="mu sm">You</span>':`<button class="btn" onclick="admRole('${u.id}','${u.role=='admin'?'student':'admin'}')">${u.role=='admin'?'Remove admin':'Make admin'}</button>`}</td>${bzCells(u)}</tr>`).join('')}</table></div><p class="mu sm">Role changes apply the next time that person logs in.</p>`},
 f:aqCards,q:aqQ,fl:aqFiles,r:aqRestr,an:annAdmin,c:aqChat};
 V.admin=()=>hd('Admin Dashboard','Manage official content. Security is enforced by the database rules (RLS).')+`<div class="w sec"><div class="tabs">${[['o','Overview'],['u','Users'],['fl','Files'],['f','Official cards'],['q','Questions'],['fg','Figures'],['r','Restrictions'],['an','Announcement'],['c','Chat']].map(([k,n])=>`<a class="${AT==k?'on':''}" onclick="AT='${k}';route()">${n}</a>`).join('')}</div>${AD[AT]()}</div>`;
 
+
+/* ===== BONUS STREAK: an admin gives it, the person claims it, it adds straight to their QuickiZ and/or Lock In streak.
+   It ignores the daily rules. Only one can wait to be claimed per person at a time (the database enforces that). Needs streak_bonus.sql. ===== */
+let BZM=[],BZA=[],BZOK=true,BZSEL={},BZCH=null;
+const bzTg={both:'QuickiZ and Lock In',quickiz:'QuickiZ',lockin:'Lock In'};
+async function bzLoad(){if(!ME)return;try{const a=await sb.from('streak_bonus').select('*').eq('user_id',ME.id).order('id',{ascending:false}).limit(30);
+if(a.error){BZOK=!/relation|schema cache|does not exist|42P01|PGRST205/i.test(a.error.message+' '+(a.error.code||''));if(!BZOK)console.warn('Bonus streak is off (run streak_bonus.sql):',a.error.message);return}
+BZOK=true;BZM=a.data||[];if(role=='admin'){const b=await sb.from('streak_bonus').select('*').order('id',{ascending:false}).limit(1500);if(!b.error)BZA=b.data||[]}
+bzSub();try{ntfSoft()}catch(e){}}catch(e){console.warn(e)}}
+function bzSub(){if(BZCH||!ME)return;try{const cfg={event:'*',schema:'public',table:'streak_bonus'};if(role!='admin')cfg.filter='user_id=eq.'+ME.id;
+BZCH=sb.channel('streak-bonus').on('postgres_changes',cfg,p=>{const n=p.new;if(!n||!n.id)return;const up=L=>{const i=L.findIndex(x=>x.id==n.id);if(i<0)L.unshift(n);else L[i]=n};
+if(n.user_id==ME.id)up(BZM);if(role=='admin')up(BZA);try{ntfSoft()}catch(e){}if(role=='admin'&&AT=='u'&&(location.hash.slice(2)||'').split('/')[0]=='admin')route()}).subscribe()}catch(e){}}
+const bzSet=(u,k,v)=>{(BZSEL[u]=BZSEL[u]||{a:'1',t:'both'})[k]=v};
+function bzCells(u){if(!BZOK)return `<td colspan="2" class="mu sm">Run streak_bonus.sql once in Supabase</td>`;
+const last=BZA.find(x=>x.user_id==u.id),pend=!!(last&&!last.claimed_at),sel=BZSEL[u.id]||{a:'1',t:'both'};
+const ctrl=`<div class="bzc2"><select onchange="bzSet('${u.id}','a',this.value)" title="How much to give"><option value="1" ${sel.a=='1'?'selected':''}>Full (+1)</option><option value="0.5" ${sel.a=='0.5'?'selected':''}>Half (+½)</option></select><select onchange="bzSet('${u.id}','t',this.value)" title="Which streak"><option value="both" ${sel.t=='both'?'selected':''}>QuickiZ + Lock In</option><option value="quickiz" ${sel.t=='quickiz'?'selected':''}>QuickiZ only</option><option value="lockin" ${sel.t=='lockin'?'selected':''}>Lock In only</option></select><button class="btn" ${pend?'disabled title="Waiting for this person to claim the last one"':''} onclick="bzGive('${u.id}')">${pend?'Waiting for claim':'Give streak'}</button></div>`;
+const st=pend?`<b style="color:#d97706">Not claimed yet</b><br><span class="mu sm">${fm(+last.amount)} · ${bzTg[last.targets]} · given ${E(chAgo(last.created_at))}</span>`:last?`<b style="color:#1fa65a">Claimed</b><br><span class="mu sm">${fm(+last.amount)} · ${bzTg[last.targets]} · ${E(chAgo(last.claimed_at))}</span>`:'<span class="mu sm">Nothing given yet</span>';
+return `<td class="sm">${ctrl}</td><td class="sm">${st}</td>`}
+async function bzGive(uid){if(role!='admin')return;const sel=BZSEL[uid]||{a:'1',t:'both'},u=D.U.find(x=>x.id==uid);
+const r=await sb.from('streak_bonus').insert({user_id:uid,amount:+sel.a,targets:sel.t,given_by:ME.id,by_name:(PR&&PR.display_name)||'Admin'}).select().single();
+if(r.error){toast(r.error.code=='23505'||/duplicate|unique/i.test(r.error.message)?'They still have a bonus waiting. It has to be claimed before you can give another.':/relation|schema cache|does not exist/i.test(r.error.message)?'Run streak_bonus.sql in Supabase first.':r.error.message);await bzLoad();route();return}
+BZA.unshift(r.data);if(uid==ME.id)BZM.unshift(r.data);toast('Gave '+fm(+sel.a)+' to '+(u?u.display_name:'the user')+'.');try{ntfSoft()}catch(e){}route()}
+/* the claim: the database hands it out once, then it is added to this device's copy and synced to every other device */
+function bzApply(a,tg){const o={};
+if(tg!='lockin'){const{s}=qkState();s.streak=(s.streak||0)+a;s.bt=(s.bt||0)+a;qkSave(s);o.qk=s.streak}
+if(tg!='quickiz'){const s=stLoad(),d=stDer(s);if(d.br){s.lost=s.streak;s.streak=0;s.last=''}s.streak=(s.streak||0)+a;s.bt=(s.bt||0)+a;stSave(s);o.st=s.streak;try{stRender()}catch(e){}}
+return o}
+function bzClose(){const r=document.getElementById('bzRoot');if(r)r.remove()}
+const bzBody=x=>`<div class="bzhero">${ico('flame')}<b>+${fm(+x.amount)} day${+x.amount==1?'':'s'}</b></div><p><b>From admin${x.by_name?' ('+E(x.by_name)+')':''}</b></p><p class="mu">An admin gave you a bonus streak as a gift. When you claim it, it is added to your <b>${bzTg[x.targets]}</b> streak${x.targets=='both'?'s':''} straight away. It doesn't need a study session or a QuickiZ today, and the usual once-a-day rules don't apply to it.</p><div class="row" style="justify-content:center;margin-top:16px"><button class="btn p" id="bzBtn" onclick="bzClaim(${x.id})">Claim bonus</button></div><p class="accm" id="bzMsg"></p>`;
+function bzOpen(id){const x=BZM.find(r=>r.id==id);if(!x||x.claimed_at)return;bzClose();const r=document.createElement('div');r.id='bzRoot';
+r.innerHTML=`<div class="fm-backdrop" onclick="bzClose()"><div class="fm-card bzp" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Bonus streak"><div class="acch"><h2>Bonus streak</h2><button class="vbt x" onclick="bzClose()" title="Close" aria-label="Close">${ico('x')}</button></div><div id="bzB">${bzBody(x)}</div></div></div>`;document.body.appendChild(r)}
+const bzMsg=(t,bad)=>{const e=document.getElementById('bzMsg');if(e){e.textContent=t||'';e.className='accm'+(bad?' err':'')}};
+async function bzClaim(id){const b=document.getElementById('bzBtn');if(b){b.disabled=true;b.textContent='Claiming…'}
+const r=await sb.rpc('claim_streak_bonus',{p_id:id});
+if(r.error){if(b){b.disabled=false;b.textContent='Claim bonus'}return bzMsg(/function|schema cache/i.test(r.error.message)?'Ask your admin to run streak_bonus.sql first.':r.error.message,1)}
+const row=Array.isArray(r.data)?r.data[0]:r.data;
+if(!row||row.amount==null){await bzLoad();const bb=document.getElementById('bzB');if(bb)bb.innerHTML='<p>This bonus was already claimed (maybe on another device). Your streaks are up to date.</p><div class="row" style="justify-content:center"><button class="btn p" onclick="bzClose()">OK</button></div>';try{ntfRender()}catch(e){}return}
+try{await qkPull()}catch(e){}try{await stPull()}catch(e){}
+const o=bzApply(+row.amount,row.targets),now=new Date().toISOString();[BZM,BZA].forEach(L=>{const m=L.find(x=>x.id==id);if(m)m.claimed_at=now});
+try{navigator.vibrate&&navigator.vibrate([10,40,10])}catch(e){}
+const bb=document.getElementById('bzB');if(bb)bb.innerHTML=`<div class="bzhero ok">${ico('check')}<b>Added!</b></div><p class="mu" style="text-align:center">${o.qk!=null?'QuickiZ streak: <b>'+E(fm(o.qk))+'</b> days<br>':''}${o.st!=null?'Lock In streak: <b>'+E(fm(o.st))+'</b> days':''}</p><div class="row" style="justify-content:center"><button class="btn p" onclick="bzClose()">Nice</button></div>`;
+try{ntfRender();ntfBadgeNow()}catch(e){}route()}
+addEventListener('keydown',e=>{if(e.key=='Escape'&&document.getElementById('bzRoot')){bzClose();e.stopImmediatePropagation()}},true);
 /* ===== FLASHCARDS: fit text into the card, swipe, keyboard ===== */
 let fitT;
 function fitCards(){document.querySelectorAll('.fc .ftxt').forEach(el=>{const box=el.closest('.fcont');let s=innerWidth<=600?14:19,n=0;el.style.fontSize=s+'px';
@@ -2441,7 +2493,7 @@ let stPh='';
 let STOK=false,STDEAD=false,STT=null,STP=0,STX=0;
 const stMissing=e=>/42P01|PGRST205|does not exist|Could not find the table/i.test(((e&&e.code)||'')+' '+((e&&e.message)||'')),
 stCanon=o=>{const c=Object.assign({},o);delete c.ts;return JSON.stringify(c,(k,v)=>v&&typeof v=='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((r,x)=>(r[x]=v[x],r),{}):v)},
-stNorm=o=>Object.assign({goal:0,gk:'full',pm:'full',a:null,h:[],streak:0,last:'',dc:{},rd:[],ra:[],rv:{m:'',u:0}},o||{});
+stNorm=o=>Object.assign({goal:0,gk:'full',pm:'full',a:null,h:[],streak:0,bt:0,last:'',dc:{},rd:[],ra:[],rv:{m:'',u:0}},o||{});
 /* Two devices never overwrite each other: everything that happened on either one is kept.
    history = union, day credits = highest per day, streak = the copy that studied most recently, a session finished elsewhere ends here too. */
 function stMerge(rm,lc){rm=stNorm(rm);lc=stNorm(lc);const rmNew=(rm.ts||0)>(lc.ts||0)||((rm.ts||0)==(lc.ts||0)&&stCanon(rm)>stCanon(lc)),m=Object.assign({},rmNew?lc:rm,rmNew?rm:lc);
@@ -2450,6 +2502,7 @@ m.h=[...seen.values()].sort((x,y)=>y.start-x.start).slice(0,30);
 m.dc={};[rm.dc,lc.dc].forEach(d=>Object.keys(d||{}).forEach(k=>{m.dc[k]=Math.max(m.dc[k]||0,d[k])}));
 const ra=rm.rv||{m:'',u:0},rb=lc.rv||{m:'',u:0};m.rv=ra.m>rb.m?ra:rb.m>ra.m?rb:{m:ra.m,u:Math.max(ra.u||0,rb.u||0)};
 const pa=(rm.last||'')>(lc.last||'')||((rm.last||'')==(lc.last||'')&&((rm.streak||0)>(lc.streak||0)||((rm.streak||0)==(lc.streak||0)&&stCanon(rm)>=stCanon(lc))));m.streak=(pa?rm:lc).streak||0;m.last=(pa?rm:lc).last||'';
+{const w=pa?rm:lc,o=pa?lc:rm;m.bt=Math.max(rm.bt||0,lc.bt||0);if((o.bt||0)>(w.bt||0))m.streak+=(o.bt||0)-(w.bt||0)}
 m.ra=[...new Set([...(rm.ra||[]),...(lc.ra||[])])].slice(-30);
 const gone=new Set(m.h.map(x=>x.start).concat(m.ra));let act=null;[rm.a,lc.a].forEach(x=>{if(!x||gone.has(x.start))return;if(!act)act=x;else{const la=(act.log||[]).length,lx=(x.log||[]).length;if(lx>la||(lx==la&&(x.start>act.start||(x.start==act.start&&stCanon(x)>stCanon(act)))))act=x}});m.a=act;
 m.ts=Math.max(rm.ts||0,lc.ts||0);return m}
@@ -4015,12 +4068,13 @@ CH.rooms.forEach(r=>{const n=chU(r);if(!n||chIgn(r))return;const t=chTitle(r);L.
 Object.keys(NF.pk).forEach(u=>{if(CH.blk.mine.has(u)||ntfIgn(u))return;const o=NF.pk[u],h=chNm(u)+' poked you';L.push({id:'p'+u+':'+o.n,dk:1,ic:'hand',h,s:o.n>1?o.n+' times':'Just now',tt:o.n>1?h+' ('+o.n+'x)':h,at:+new Date(o.at),go:()=>{ntfPokeSeen(u);chOpenDM(u)},dis:()=>ntfPokeSeen(u)})});
 CH.ment.forEach(e=>{const r=chRoom(e.room);if(!r||chIgn(r)||CH.blk.mine.has(e.from))return;const h=chMentText(e);L.push({id:'m'+e.id,dk:1,ic:'atsign',h,s:'in '+chTitle(r),tt:h+' in '+chTitle(r),at:+new Date(e.at),go:()=>chOpen(e.room)})});
 if(role!='admin')ntfContList(L,dis,ntfBase());
+try{BZM.filter(x=>x.user_id==ME.id&&!x.claimed_at).forEach(x=>L.push({id:'bz'+x.id,keep:1,dk:1,ic:'flame',h:'Bonus streak from admin',s:'+'+fm(+x.amount)+' day · '+bzTg[x.targets]+'. Tap to claim',tt:'Bonus streak from admin',at:+new Date(x.created_at),go:()=>bzOpen(x.id)}))}catch(e){}
 if(window.NEWVER)L.push({id:'v',dk:1,ic:'rfsh',h:'New version available',s:'Refresh to get the latest update',tt:'New version available',at:Date.now(),btn:'Refresh',go:()=>location.reload()});
 try{const s=stLoad(),d=stDer(s);if(d.br&&d.lost>0&&!dis['rl'+day])L.push({id:'rl',ic:'flame',h:'Lock In streak ended',s:'Your '+fm(d.lost)+'-day streak reset after 4 days away. Tap to start a new one',tt:'Lock In streak ended',at:0,go:()=>{ntfDismiss('rl'+day);go('dash')},dis:()=>ntfDismiss('rl'+day)});
 else if(!d.br&&d.cur>0&&!d.today&&!d.rest&&!dis['rl'+day])L.push({id:'rl',ic:'flame',h:d.miss>0?'Save your Lock In streak':'Keep your Lock In streak',s:d.miss>0?d.left+' day'+(d.left==1?'':'s')+' left to save your '+fm(d.cur)+'-day streak':'Study today to keep your '+fm(d.cur)+'-day streak',tt:d.miss>0?'Save your Lock In streak':'Study today to keep your streak',at:0,go:()=>go('dash'),dis:()=>ntfDismiss('rl'+day)})}catch(e){}
 try{const q=qkState();if(q.s.streak>0&&q.st=='ok'&&!dis['rq'+day])L.push({id:'rq',ic:'flame',h:'Keep your QuickiZ streak',s:(m=>m>0?(4-m)+' day'+(4-m==1?'':'s')+' left to save your '+q.s.streak+'-day streak':'Do today’s QuickiZ to keep your '+q.s.streak+'-day streak')(q.s.last?qkMiss(q.s,dayDiff(q.s.last,ymd())):0),tt:'Do today’s QuickiZ',at:0,go:()=>go('quickiz'),dis:()=>ntfDismiss('rq'+day)});
 else if(q.st=='rev'&&!dis['rq'+day])L.push({id:'rq',ic:'flame',h:'QuickiZ streak missed',s:'Tap to revive it',tt:'QuickiZ streak missed',at:0,go:()=>go('quickiz'),dis:()=>ntfDismiss('rq'+day)})}catch(e){}
-const hid=ntfDismissed();return L.filter(x=>!hid['d:'+ntfKey(x)]).sort((a,b)=>b.at-a.at)}
+const hid=ntfDismissed();return L.filter(x=>x.keep||!hid['d:'+ntfKey(x)]).sort((a,b)=>b.at-a.at)}
 function ntfRender(){if(NF.anim>0){NF.dirty=1;return}if(role=='admin'&&ME&&!NF.adm.ld&&!NF.adm.busy)ntfAdmLoad();let r=document.getElementById('ntfRoot');if(!r){r=document.createElement('div');r.id='ntfRoot';document.body.appendChild(r)}
 if(!ME){r.innerHTML='';ntfTitle([]);return}if(!NF.ld){NF.ld=1;ntfLoad();setTimeout(ntfAway,1500);setTimeout(ntfContSync,15000)}
 const L=NF.last=ntfList(),U=L.filter(x=>!ntfIsRead(x)),n=U.length,bump=NF.pn!=null&&n<NF.pn,osc=(document.querySelector('.npan .cll')||{}).scrollTop||0;NF.pn=n;
@@ -4069,7 +4123,7 @@ function ntfSeq(el,dir,fast){el.style.setProperty('--dir',dir||1);el.style.trans
 if(fast){el.classList.remove('nfsw');el.classList.add('nfo');setTimeout(()=>el.classList.add('nfc'),520);return 900}
 const ic=el.querySelector('.nfi');el.classList.add('nfk');if(ic)ic.innerHTML=ico('check');
 setTimeout(()=>el.classList.add('nfo'),420);setTimeout(()=>el.classList.add('nfc'),940);return 1300}
-function ntfOut(el,x,dir){if(!el||el.classList.contains('nfk')||el.classList.contains('nfo'))return;ntfHide(x);ntfBadgeNow();try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}
+function ntfOut(el,x,dir){if(!el||el.classList.contains('nfk')||el.classList.contains('nfo'))return;if(x.keep){toast('Claim this one to clear it');return}ntfHide(x);ntfBadgeNow();try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}
 NF.anim=(NF.anim||0)+1;const T=ntfSeq(el,dir,el.classList.contains('nfsw'));setTimeout(()=>{NF.anim=Math.max(0,NF.anim-1);if(!NF.anim)ntfRender()},T)}
 const NFDOTS='<svg class="ic" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
 const ntfMarkUnread=x=>{const m=ntfReadMap();delete m[ntfKey(x)];try{localStorage.setItem(ntfRK(),JSON.stringify(m))}catch(e){}ntfPushSoft()};
@@ -4077,7 +4131,7 @@ const ntfByKey=k=>NF.last.find(x=>ntfKey(x)===k),ntfEl=k=>[...document.querySele
 function ntfMenuClose(){const m=document.getElementById('nfMenu');if(m)m.remove()}
 function ntfMenu(e,i){e.stopPropagation();const x=NF.last[i],b=e.currentTarget;if(!x)return;const old=document.getElementById('nfMenu');if(old){const same=old.dataset.i==i;old.remove();if(same)return}
 const k=ntfKey(x),rd=ntfIsRead(x),m=document.createElement('div');m.id='nfMenu';m.className='nfm';m.dataset.i=i;m.dataset.k=k;m.setAttribute('role','menu');
-m.innerHTML=`<button role="menuitem" onclick="ntfMenuAct('${rd?'unread':'read'}')">${rd?'<i class="nfd"></i>Mark as unread':ico('check')+'Mark as read'}</button><button role="menuitem" class="dn" onclick="ntfMenuAct('dismiss')">${ico('trash')}Dismiss</button>`;
+m.innerHTML=`<button role="menuitem" onclick="ntfMenuAct('${rd?'unread':'read'}')">${rd?'<i class="nfd"></i>Mark as unread':ico('check')+'Mark as read'}</button>${x.keep?'':`<button role="menuitem" class="dn" onclick="ntfMenuAct('dismiss')">${ico('trash')}Dismiss</button>`}`;
 document.body.appendChild(m);const r=b.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
 m.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px';m.style.top=(r.bottom+6+h>innerHeight-8?Math.max(8,r.top-h-6):r.bottom+6)+'px'}
 function ntfMenuAct(act){const m=document.getElementById('nfMenu');if(!m)return;const k=m.dataset.k,x=ntfByKey(k),el=ntfEl(k);ntfMenuClose();if(!x||!el)return;
@@ -4086,7 +4140,7 @@ if(act=='unread'){ntfMarkUnread(x);el.classList.remove('rd')}else{ntfMarkRead(x)
 el.classList.remove('nfu');void el.offsetWidth;el.classList.add('nfu');try{navigator.vibrate&&navigator.vibrate(8)}catch(_){}ntfBadgeNow()}
 document.addEventListener('click',e=>{if(!e.target.closest('#nfMenu,.nfx'))ntfMenuClose()});
 addEventListener('keydown',e=>{if(e.key=='Escape'&&document.getElementById('nfMenu')){ntfMenuClose();e.stopImmediatePropagation()}},true);
-function ntfClear(){ntfMenuClose();if(!NF.last.length)return;const els=[...document.querySelectorAll('.npan .nfe')];NF.last.forEach(ntfHide);ntfBadgeNow();if(!els.length){ntfRender();return}
+function ntfClear(){ntfMenuClose();if(!NF.last.length)return;const kk=new Set(NF.last.filter(x=>x.keep).map(ntfKey)),els=[...document.querySelectorAll('.npan .nfe')].filter(e=>!kk.has(e.dataset.k));NF.last.filter(x=>!x.keep).forEach(ntfHide);ntfBadgeNow();if(!els.length){ntfRender();return}
 NF.anim=(NF.anim||0)+1;try{navigator.vibrate&&navigator.vibrate([10,30,10])}catch(_){}
 els.forEach((el,i)=>setTimeout(()=>ntfSeq(el,i%2?-1:1,0),i*130));
 setTimeout(()=>{NF.anim=Math.max(0,NF.anim-1);NF.all=0;if(!NF.anim)ntfRender()},(els.length-1)*130+1300)}
@@ -4120,7 +4174,7 @@ function ntfDesk(L){if(NF.init&&document.hidden&&CH.prefs.bn&&window.Notificatio
 document.addEventListener('click',e=>{if(NF.open&&!e.target.closest('.npan,#ntBtn,#nfMenu')){NF.open=0;ntfMenuClose();ntfRender()}});
 addEventListener('keydown',e=>{if(e.key=='Escape'&&NF.open&&!MD){NF.open=0;ntfRender()}});
 chBadge=(f=>function(){f();ntfSoft()})(chBadge);
-setInterval(()=>{if(ME){chBadge();ntfPull();ntfSoft();chSeenBeat();chSeenPull();ntfAdmLoad();chPresSync()}},60000);
+setInterval(()=>{if(ME){chBadge();ntfPull();ntfSoft();chSeenBeat();chSeenPull();ntfAdmLoad();chPresSync();bzLoad()}},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ME&&NF.ld)ntfPull()});
 /* ===== PDF viewer: pages are drawn on demand so scrolling stays smooth on PC and phones ===== */
 const PV={};
