@@ -2550,7 +2550,7 @@ stPhase=s=>{const a=s.a;if(!a)return'i';const r=a.g-stEl(a);return a.pa?'p':r<=0
 stExp=s=>{const a=s.a;return tmd(Date.now()+(a?Math.max(0,a.g-stEl(a)):s.goal*60)*1000)},
 stName=m=>`<div class="stT lt">${m=='mini'?'Mini Lock In':'Lock in Study'}</div>`,
 stBrk=d=>`<div class="stBrk sm">${ico('heartCrack')}Streak broken. You lost a ${fm(d.lost)}-day streak. Revive it, your choice how.<div class="stRow" style="margin-top:8px"><button class="btn p" ${d.rv<1?'disabled':''} onclick="stRevive()">${ico('flame')}Revive</button><span>${d.rv} of 7 revives left this month</span></div></div>`,
-stWarn=(o,w)=>`<p class="stWarn sm">${ico('bell')}Timer done! Declare your study ended: tap <b>End study</b> within <b data-st="grace">${mmss(Math.max(0,w-o))}</b> or this session won't count.</p>`,
+stWarn=(o,w)=>`<p class="stWarn sm">${ico('bell')}Timer done! Declare your study ended: tap <b>End study</b> within <b data-st="grace">${mmss(Math.max(0,w-o))}</b>${stLoad().auto!==0?'. If you do nothing, auto end study clocks you out in <b data-st="auto">'+mmss(Math.max(0,w-60-o))+'</b> and saves your credit.':" or this session won't count."}</p>`,
 stXN=(o)=>`<p class="stWarn sm">${ico('check')}2-hour minimum reached. Tap <b>End study</b> now, or keep going: +½ streak day for every extra full hour. Bonus so far: <b data-st="xb">${fm(.5*Math.floor(o/3600))}</b> day</p>`,
 stOv=(a,o,w)=>a.x?stXN(o):stWarn(o,w),
 stLog=l=>`<p class="sm mu">${{start:''+ico('play')+'Started',pause:''+ico('pause')+'Paused',resume:''+ico('play')+'Resumed',end:''+ico('check')+'Ended'}[l.t]} ${tm(l.ts)}${l.t=='pause'?' · after '+dur(l.m*60)+' of study':l.t=='resume'?' · paused for '+dur(l.m*60):''}</p>`;
