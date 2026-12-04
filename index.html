@@ -366,7 +366,9 @@ body.dg .fr[data-drop],body.dg .ph a.lk{transition:transform .12s,box-shadow .12
 .dgrid>.stack>*{margin-top:0!important}
 .dgrid>.stack>.card:not(.stMob){flex:1 1 auto;display:flex;flex-direction:column;justify-content:center}
 .dph{border-style:dashed;display:flex;align-items:center;justify-content:center;text-align:center;min-height:200px}
-@media(max-width:700px){.dgrid{grid-template-columns:1fr}.dgrid>.stack{order:-1}}
+@media(max-width:700px){.dgrid{grid-template-columns:minmax(0,1fr)}.dgrid>.stack{order:-1}}
+/* long file names must wrap inside cards instead of widening the whole page */
+.dgrid>*,.g>*,.stack>*{min-width:0}.card .lk,.card .row>*{min-width:0;overflow-wrap:anywhere}
 .qkd{display:flex;gap:6px;margin:6px 0}.qkd i{width:16px;height:16px;border-radius:50%;border:1px solid var(--teal);background:transparent}.qkd i.on{background:var(--teal)}
 .qkh{display:flex;justify-content:space-between;align-items:center;gap:10px;width:min(100%,680px);margin:0 auto 12px}
 @media(max-width:600px){.qkh{width:min(78vw,300px)}}
